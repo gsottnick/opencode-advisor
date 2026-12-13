@@ -74,7 +74,7 @@ The keys work while the log has focus (it does when it opens) and in full screen
   <img src="docs/advice.png" alt="The advisor log in full screen, showing the advice" width="860">
 </p>
 
-In the chat, a call is one short line with its topic, like `advisor [topic=choosing a cache strategy]`. Some models, including GLM and Qwen, write every tool argument as plain text; for them the line also shows the question. Both forms work.
+In the chat, a call is one short line with its topic, like `advisor [topic=choosing a cache strategy]`. Models that write tool arguments as text (GLM, Qwen) are told to write the question as JSON so the line stays short. If one sends plain text anyway, the call still works, but the line also shows the question.
 
 ## Choosing an advisor model
 

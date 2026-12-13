@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- **Tidier tool line for GLM and Qwen.** The tool now tells models to always write `ask` as a JSON object, even when they write tool arguments as text. Before, it said plain text was fine, and GLM sometimes took that, putting its whole question on the chat's tool line. Plain text still works as a fallback.
+
 ## 0.2.0
 
 - **Advisor log.** `/advisor-log`, or a click on `⊙ advisor` in the footer, opens a panel listing every advisor call in the session: the question, what was sent, and the full advice.

@@ -45,5 +45,5 @@ export const QUESTION =
 export const CONTEXT =
   "Everything the advisor needs to judge, in your own words: the goal, the relevant design and code, exact symptoms and errors, what you tried, constraints. No length limit. No secrets, credentials, personal data, hostnames, absolute paths or raw file contents"
 export const ASK_DESCRIPTION =
-  "Your request: an object with `question` (and `context` when asked for). If you can only pass text, pass the full question and context as one text"
-export const ASK_TEXT = "The full question, with all the context the advisor needs"
+  'Your request as a JSON object: {"question": "...", "context": "..."} (`context` only when asked for). Always write the object, even if you write tool arguments as text: plain text is shown to the user in full on the tool line'
+export const ASK_TEXT = "Only if you cannot write the object: the full question and context as one text"
