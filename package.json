@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "description": "An advisor tool for OpenCode: the session model can ask a second model of your choice for a second opinion.",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.ts",
     "typecheck": "tsc"
   },
   "keywords": [
