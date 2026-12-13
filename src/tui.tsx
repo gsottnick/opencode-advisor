@@ -1,7 +1,13 @@
 import { Plugin } from "@opencode/plugin/tui"
-import { createEffect, createMemo, createSignal, on, Show } from "solid-js"
+import type { PanelInput } from "@opencode/plugin/tui/context"
+import { type ScrollBoxRenderable, type SyntaxStyle, TextAttributes } from "@opentui/core"
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js"
+import { consultations, type Consultation } from "./call.js"
+import { markdownStyle } from "./syntax.js"
 import { Advisor } from "./rpc.js"
 import { decode, type State } from "./state.js"
+
+const PANEL = "opencode-advisor.log"
 
 export default Plugin.define({
   id: "opencode-advisor",
@@ -43,7 +49,7 @@ export default Plugin.define({
                 flexShrink={0}
                 onMouseOver={() => setHovered(true)}
                 onMouseOut={() => setHovered(false)}
-                onMouseUp={() => context.keymap.dispatch("advisor.pick")}
+                onMouseUp={() => context.ui.panel.open(PANEL)}
               >
                 <text fg={hovered() ? context.theme.text.base : context.theme.text.muted} wrapMode="none">
                   ⊙ {value()}
@@ -54,6 +60,129 @@ export default Plugin.define({
         )
       },
     })
+
+    context.ui.slot({
+      append: "session.panel",
+      render: (panel) => (
+        <Show when={panel.name === PANEL}>
+          <AdvisorLog panel={panel} />
+        </Show>
+      ),
+    })
+
+    function AdvisorLog(props: { panel: PanelInput }) {
+      // Built per opening, so a theme change shows the next time the log opens. The renderer owns the style, so it is
+      // freed once the renderer is idle.
+      const markdown = markdownStyle(context.theme, context.renderer.nativeScene)
+      onCleanup(() => void context.renderer.idle().then(() => markdown.destroy()))
+      createEffect(on(() => props.panel.sessionID, (id) => void context.data.session.message.sync(id)))
+      const calls = createMemo(() => consultations(context.data.session.message.list(props.panel.sessionID) ?? []))
+      // Full screen has no pane beside it, so it is always the active one; docked, only when the panel has focus.
+      // Without this, esc (which also stops the agent) and f would be taken from the prompt.
+      const active = () => props.panel.presentation === "fullscreen" || props.panel.focused
+      // The panel host only passes keys to a focused docked panel, so scrolling is done with commands, as the diff
+      // viewer does, and uses the same keys.
+      let scroll: ScrollBoxRenderable | undefined
+      const page = (fraction: number) => scroll?.scrollBy(Math.max(1, Math.floor(scroll.viewport.height * fraction)))
+      context.keymap.layer(() => ({
+        enabled: active,
+        commands: [
+          { title: "Close advisor log", bind: "escape,q", run: () => props.panel.close() },
+          { title: "Advisor log full screen", bind: "f", run: () => props.panel.toggleFullscreen() },
+          { title: "Scroll down", bind: "j,down", run: () => void scroll?.scrollBy(1) },
+          { title: "Scroll up", bind: "k,up", run: () => void scroll?.scrollBy(-1) },
+          { title: "Page down", bind: "pagedown,ctrl+f,space", run: () => void page(1) },
+          { title: "Page up", bind: "pageup,ctrl+b", run: () => void page(-1) },
+          { title: "Half page down", bind: "ctrl+d", run: () => void page(0.5) },
+          { title: "Half page up", bind: "ctrl+u", run: () => void page(-0.5) },
+          { title: "Go to newest", bind: "home,g", run: () => void scroll?.scrollTo(0) },
+          { title: "Go to oldest", bind: "end,shift+g", run: () => void scroll?.scrollTo(scroll.scrollHeight) },
+        ],
+      }))
+      const muted = () => context.theme.text.muted
+      return (
+        <box flexDirection="column" flexGrow={1} paddingLeft={1} paddingRight={1}>
+          <box flexDirection="row" justifyContent="space-between" flexShrink={0}>
+            <text fg={context.theme.text.base}>
+              Advisor · {calls().length} {calls().length === 1 ? "call" : "calls"}
+            </text>
+            <text fg={muted()}>↑↓ scroll · f full screen · esc close</text>
+          </box>
+          <Show
+            when={calls().length > 0}
+            fallback={<text fg={muted()}>No advisor calls in this session yet.</text>}
+          >
+            <scrollbox ref={(element: ScrollBoxRenderable) => (scroll = element)} flexGrow={1} scrollY>
+              <For each={calls()}>{(call) => <Entry call={call} markdown={markdown} />}</For>
+            </scrollbox>
+          </Show>
+        </box>
+      )
+    }
+
+    function Entry(props: { call: Consultation; markdown: SyntaxStyle }) {
+      const theme = context.theme
+      const status = () =>
+        ({
+          running: ["Asking…", theme.text.muted],
+          reviewed: ["Reviewed", theme.text.feedback.success.base],
+          declined: ["Nothing to add", theme.text.muted],
+          error: ["Unavailable", theme.text.feedback.error.base],
+        })[props.call.status] as [string, typeof theme.text.base]
+      const when = () => (props.call.time ? new Date(props.call.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "")
+      const details = () =>
+        [props.call.mode ? `${props.call.mode} mode` : undefined, props.call.model, when()]
+          .filter(Boolean)
+          .join(" · ")
+      const Label = (p: { children: string }) => (
+        <text fg={theme.text.muted} attributes={TextAttributes.BOLD} marginTop={1}>
+          {p.children}
+        </text>
+      )
+      const Markdown = (p: { content: string }) => (
+        <markdown content={p.content} syntaxStyle={props.markdown} conceal fg={theme.text.base} />
+      )
+      return (
+        <box flexDirection="column" marginTop={1} paddingLeft={1} border={["left"]} borderColor={theme.border.base}>
+          <box flexDirection="row" justifyContent="space-between">
+            <text fg={theme.text.base} wrapMode="word">
+              ⊙ {props.call.topic ?? "Advisor"}
+            </text>
+            <text fg={status()[1]} wrapMode="none" flexShrink={0}>
+              {status()[0]}
+            </text>
+          </box>
+          <text fg={theme.text.faint}>{details()}</text>
+          <Show when={props.call.question}>
+            <Label>Question</Label>
+            <Markdown content={props.call.question} />
+          </Show>
+          <Show when={props.call.context}>
+            <Label>Context</Label>
+            <Markdown content={props.call.context!} />
+          </Show>
+          <Show when={props.call.sent}>
+            <text fg={theme.text.faint} wrapMode="word" marginTop={1}>
+              {props.call.sent}
+            </text>
+          </Show>
+          <Show when={props.call.advice}>
+            <Label>Advice</Label>
+            <Markdown content={props.call.advice!} />
+          </Show>
+          <Show when={props.call.cutoff}>
+            <text fg={theme.text.feedback.warning.base} wrapMode="word">
+              The reply reached the advisor's output limit and may have been cut off.
+            </text>
+          </Show>
+          <Show when={props.call.error}>
+            <text fg={theme.text.feedback.error.base} wrapMode="word">
+              {props.call.error}
+            </text>
+          </Show>
+        </box>
+      )
+    }
 
     const stopChanged = rpc.events.on("changed", (event) => {
       setState(decode(event.data))
@@ -78,6 +207,19 @@ export default Plugin.define({
       mode: "global",
       commands: [
         {
+          id: "advisor.log",
+          title: "Advisor log",
+          description: "Every advisor call in this session, with the question, what was sent and the advice",
+          group: "Agent",
+          palette: true,
+          slash: { name: "advisor-log" },
+          enabled: () => state() !== null,
+          run: () => {
+            if (!context.ui.panel.open(PANEL))
+              context.ui.toast.show({ message: "Open a session first.", variant: "info" })
+          },
+        },
+        {
           id: "advisor.pick",
           title: "Set advisor",
           description: "Choose a second model the session model can consult, and what it may see",
@@ -94,9 +236,9 @@ export default Plugin.define({
               title: "Advisor",
               current: selected.mode,
               options: [
-                { title: "Off", value: "off" as const },
-                { title: "Advisor", value: "full" as const, description: "Sees the conversation; uses more tokens" },
-                { title: "Advisor (secure)", value: "secure" as const, description: "Sees only the agent's brief" },
+                { title: "Off", value: "off" as const, description: "The agent works alone" },
+                { title: "Advisor", value: "full" as const, description: "Sees the whole conversation; more tokens" },
+                { title: "Advisor (secure)", value: "secure" as const, description: "Sees only what the agent writes" },
               ],
             })
             if (!mode) return

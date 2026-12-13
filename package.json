@@ -1,6 +1,6 @@
 {
   "name": "opencode-advisor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "An advisor tool for OpenCode: the session model can ask a second model of your choice for a second opinion.",
   "scripts": {
     "test": "node --test test/",
@@ -28,6 +28,7 @@
   "files": [
     "src",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "dependencies": {
