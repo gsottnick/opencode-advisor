@@ -132,3 +132,5 @@ The plugin started as an OpenCode pull request, [anomalyco/opencode#63637](https
 ## License
 
 MIT
+
+Command check for #898.
